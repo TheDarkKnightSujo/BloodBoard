@@ -2,9 +2,9 @@
 
 BloodBoard is a testnet demo of blood bank inventory and reservations. It uses sample inventory and testnet funds. The app records stock on Arkiv Rabdi, handles listing fees and reservation escrow on Sepolia, and stores bank and employee records in PostgreSQL.
 
-![BloodBoard search showing a sample listing and both reservation price tiers](docs/bloodboard-search.png)
+[Open the live BloodBoard demo](https://bloodboard-demo.vercel.app)
 
-The screenshot uses a sample listing. Live listings disappear from search once their stock confirmation expires.
+![BloodBoard search showing a sample listing and both reservation price tiers](docs/bloodboard-search.png)
 
 ## How the demo works
 
@@ -21,13 +21,28 @@ flowchart LR
     D --> F["Decline or expiry allows a refund"]
 ```
 
+## Hosted demo constraints
+
+| Topic | What to expect |
+| --- | --- |
+| **Sample data** | Use the demo to explore the workflow with sample stock and testnet funds. Sample bank contact details are for demonstration. For actual blood availability, contact a blood bank directly. |
+| **Public search** | Anyone can browse without signing in or connecting a wallet. Search covers red cells and platelets, with filters for blood group, component, and area. |
+| **Staff access** | The hosted admin and bank portal require private access codes. The admin enrolls banks and creates employee accounts. An employee links a wallet to sign transactions. Each linked wallet belongs to one employee account in that deployment. |
+| **Stock availability** | A listing appears in public search after the employee pays the activation fee and while units are available. Pending holds reduce the quantity other buyers can reserve. A listing expires at the earlier of the stock expiry or two hours after its last confirmation. Search can be empty between sample listings. The screenshot above shows a sample listing. |
+| **Wallets and networks** | A bank employee needs **Rabdi tGLM** for publishing stock and **Sepolia ETH** for payments and gas. Buyers can use their own MetaMask account with Sepolia ETH for the reservation and gas. To find a reservation on another browser or computer, connect the same wallet that paid. |
+| **Fees and payouts** | Activation costs **0.0001 Sepolia ETH** and goes to the treasury fixed in the current contract. A one-unit reservation costs **0.0022 Sepolia ETH**. Orders of two or more cost **0.002 Sepolia ETH per unit**. Network gas is extra. The bank receives the reservation amount when it accepts. |
+| **Payment timing and refunds** | Review and pay within the quote window of up to **60 seconds**. Once funded, the reservation holds units for up to **5 minutes**, or until the listing expires if sooner. A bank decline can refund the buyer. After expiry, the buyer can use **Claim refund** in **My reservations** to submit a refund transaction. |
+| **Payment history** | Recent transactions may take time to confirm and appear. Use **Refresh wallet reservations** to check again. |
+
+[Read the hosted demo’s Sepolia contract](https://sepolia.etherscan.io/address/0x298a8d059ba401740341b61e8891770bda8e5d5f#readContract)
+
 ## Run locally
 
 1. From the application directory, use Node.js 22 and run `npm ci`.
 2. Create `.env.local` using `.env.example` as a reference. Set a new Arkiv access key for server reads and transaction preparation. Employees will fund their own wallets with tGLM.
 3. Set `DATABASE_URL` to a PostgreSQL database. For local development, run `npm run db:local` in a separate terminal and use `postgresql://postgres:postgres@127.0.0.1:5433/postgres`. Run `npm run db:migrate` once against that database. The local database persists under `.bloodboard-db/`.
 4. Configure an administrator as described below and start the app with `npm run dev`.
-5. Sign in at `http://localhost:3000/admin`, add a blood bank, then create an employee assigned to that bank. Click **Copy code** and share the one-time access code privately. The employee signs in at `http://localhost:3000/bank`, selects their own account in MetaMask, clicks **Connect MetaMask**, and approves the linking message. They approve later stock changes as Arkiv Rabdi transactions in their wallet.
+5. Sign in at `http://localhost:3000/admin`, add a blood bank, then create an employee assigned to that bank. Click **Copy code** and share the access code privately. The admin portal displays it once. The employee signs in at `http://localhost:3000/bank`, selects their own account in MetaMask, clicks **Connect MetaMask**, and approves the linking message. They approve later stock changes as Arkiv Rabdi transactions in their wallet.
 
 ## Add a blood bank
 
@@ -85,7 +100,7 @@ Arkiv stock writes carry zero payment value, so the employee pays the listing fe
 
 If the bank declines or the hold expires, step 4 becomes a refund transaction. The contract returns the reservation amount to the user and releases the held units. Expiry makes the refund available. A transaction still has to trigger it. The reservation contract tracks holds, and search reflects them without an extra Arkiv write for each hold.
 
-For emergency requests, search displays **Call the bank** before checkout. A funded reservation shows **Pending bank confirmation** until the bank accepts.
+Search displays the sample bank’s contact number. A funded reservation shows **Pending bank confirmation** while the bank decides.
 
 ### Enable paid listings on Sepolia
 
@@ -93,6 +108,8 @@ For emergency requests, search displays **Call the bank** before checkout. A fun
 2. Configure `BLOODBOARD_PAYMENTS_DEPLOYER_KEY` in a private `.env.payment-operator` file and `BLOODBOARD_PAYMENTS_AUTHORIZER_KEY` in `.env.local`. Use separate test keys. Fund the deployer with Sepolia ETH and set `BLOODBOARD_PAYMENTS_RPC_URL` to a Sepolia RPC. Configure `BLOODBOARD_TEST_LISTING_FEE`, `BLOODBOARD_TEST_SINGLE_UNIT_PRICE`, and `BLOODBOARD_TEST_MULTI_UNIT_PRICE` in Sepolia ETH. Set `BLOODBOARD_TEST_HOLD_SECONDS` for the hold duration. Run `npm run payments:deploy` to compile without sending a transaction.
 3. Run `npm run payments:deploy:sepolia` when ready to submit the testnet deployment. Copy the printed `BLOODBOARD_PAYMENTS_CONTRACT` and `BLOODBOARD_PAYMENTS_START_BLOCK` into the environment. Keep the deployer private key outside the running app's environment for operator actions. Restart the app with the contract address, block, and authorizer configured.
 4. Publish and activate fresh drafts in the bank portal. Existing availability-only entries from before checkout was enabled need new paid drafts to appear in paid search. Buyers can inspect or refund their reservations from **My reservations**.
+
+For a separate deployment, you can set `BLOODBOARD_PAYMENTS_HISTORY_RPC_URL` to a Sepolia endpoint that serves older transaction logs. The app uses it when the primary RPC has pruned the history needed to backfill reservations.
 
 Enter the bank's remaining physical stock when publishing a draft, including units currently held and excluding units already committed. Each new activation incurs the listing fee and preserves existing holds and commitments. Closing a listing blocks new reservations while allowing existing requests to settle or refund. The contract deployer can pause checkout with `setPaused`. If the web app is unavailable, the buyer can call `refundExpired` directly once the hold expires.
 
