@@ -48,10 +48,10 @@ export function isHash(value: unknown): value is Hex {
   return typeof value === "string" && /^0x[0-9a-f]{64}$/i.test(value);
 }
 
-export function paymentRpc() {
+export function paymentRpc(url = process.env.BLOODBOARD_PAYMENTS_RPC_URL) {
   return createPublicClient({
     chain: paymentChain,
-    transport: http(process.env.BLOODBOARD_PAYMENTS_RPC_URL || undefined, { timeout: 8_000, retryCount: 0 }),
+    transport: http(url || undefined, { timeout: 8_000, retryCount: 0 }),
   });
 }
 

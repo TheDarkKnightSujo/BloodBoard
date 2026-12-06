@@ -1,4 +1,4 @@
-import { formatEther, InvalidParamsRpcError, parseEventLogs, type Address, type Hex } from "viem";
+import { formatEther, InvalidParamsRpcError, parseEventLogs, RpcRequestError, type Address, type Hex } from "viem";
 import type { PoolClient } from "pg";
 import { getBanks } from "./bank-store";
 import { employeeDatabase } from "./employee-store";
@@ -53,9 +53,23 @@ async function syncThrough(contract: Address, rpc: ReturnType<typeof paymentRpc>
     // Limit work per request. Reopening a dashboard continues the backfill.
     for (let page = 0; page < 8 && fromBlock <= head; page++) {
       const toBlock = fromBlock + 999n < head ? fromBlock + 999n : head;
-      const logs = await rpc.getLogs({ address: contract, fromBlock, toBlock });
+      const filter = { address: contract, fromBlock, toBlock };
+      let logs;
+      let usedArchive = false;
+      try {
+        logs = await rpc.getLogs(filter);
+      } catch (error) {
+        const archiveUrl = process.env.BLOODBOARD_PAYMENTS_HISTORY_RPC_URL;
+        if (!archiveUrl || !(error instanceof RpcRequestError) || !/pruned history unavailable/i.test(error.details)) {
+          throw error;
+        }
+        logs = await paymentRpc(archiveUrl).getLogs(filter);
+        usedArchive = true;
+      }
       await applyEvents(client, contract, parseEventLogs({ abi: paymentsAbi, logs }));
       fromBlock = toBlock + 1n;
+      // Commit this page before requesting more from the rate-limited archive.
+      if (usedArchive) break;
     }
     await client.query("UPDATE bloodboard_payments_cursor SET next_block = $2 WHERE contract_address = $1",
       [key, fromBlock.toString()]);
