@@ -4,6 +4,8 @@ BloodBoard is a testnet demo of blood bank inventory and reservations. It uses s
 
 [Open the live BloodBoard demo](https://bloodboard-demo.vercel.app)
 
+[Watch the recorded demo (MP4)](docs/BloodBoardDemo4k.mp4)
+
 ![BloodBoard search showing a sample listing and both reservation price tiers](docs/bloodboard-search.png)
 
 ## How the demo works
